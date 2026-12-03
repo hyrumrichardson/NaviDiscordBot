@@ -36,6 +36,7 @@ Navi's replies to commands are private (only you see them). The poll, its result
    - Presets: 2-hour windows from 10 AM–12 PM through 6–8 PM.
    - **Custom…** opens a pop-up to type any 1–8 hour window, e.g. `1:30-4:30pm`, `11-2` or `18:00-21:00`. Without am/pm, Navi assumes daytime, so `6-9` means evening and `10-1` means late morning.
    - **Use this time for all days** copies the current day's time to every day.
+   - **Voting lasts…** sets how long the poll stays open: 6 or 12 hours, 1, 2, 3 or 5 days, or 1 week. It starts at `POLL_DURATION_HOURS` (24 hours).
    - Navi won't send a poll with a day that starts before voting ends. The panel lasts 30 minutes, or until the bot restarts.
 4. **They hit Send poll.** Navi posts a normal message that pings the member role and adds the reactions itself, so voting is one tap:
    ```
@@ -51,11 +52,13 @@ Navi's replies to commands are private (only you see them). The poll, its result
    Every poll ends with a **❌ Can't make any of these** line ("Can't make it" on a one-day poll), so people can say no. ❌ reactions are never counted toward a time.
    With only one day, the option is 👍 and the message asks *"Can you make it to rehearsal at this time?"*
    Once someone else reacts with an emoji, Navi removes its own reaction from it, so the number Discord shows is the real vote count. If everyone takes their vote back from an emoji, Navi adds that emoji again. Discord puts it at the end of the row. Navi can't do this while it's offline, so it checks every open poll when it starts up and fixes them.
-5. **After 24 hours, Navi counts the reactions** (ignoring its own) and adds *🔒 Voting is closed.* to the poll. Discord can't lock reactions, so later ones are ignored. Then:
+5. **When voting ends, Navi counts the reactions** (ignoring its own) and adds *🔒 Voting is closed.* to the poll. Discord can't lock reactions, so later ones don't change the result. Then:
    - **A clear winner with at least 4 votes**: Navi posts *"Rehearsal will be **Sat, Oct 10, 2:00 – 4:00 PM**"* as a reply to the poll, with a line listing everyone who voted for that time. The names don't ping anyone.
    - **A tie**: Navi DMs the creator one button per tied time.
    - **Fewer than 4 votes** (`MIN_TURNOUT`): Navi DMs the creator to **keep** the time or choose **No rehearsal**.
    - **No votes**: Navi says so in the channel.
+
+   Once a time is locked in, Navi adds *✅ Missed the vote? React with 2️⃣…* to the poll. Reacting with the winning emoji from then on works exactly like `/navi rsvp`: Navi adds that person to the reminder list and tells the channel. Other late reactions, and reactions while Navi is waiting on the creator's decision, are ignored. Taking a reaction back doesn't remove anyone.
 6. **Reminders** go to everyone who voted for the winning time, plus anyone who used `/navi rsvp`:
    - **48 hours before** rehearsal.
    - **9:00 AM on rehearsal day.**
@@ -91,7 +94,7 @@ Everything is set in `.env` (copy [`.env.example`](.env.example)). `.env` is nev
 | `TZ` | `America/Chicago` | The band's time zone. All times are shown in it. |
 | `REHEARSAL_DEFAULT_START` | `14:00` | The time each day starts at in the panel. |
 | `REHEARSAL_DEFAULT_HOURS` | `2` | Rehearsal length, used for the default and the presets. |
-| `POLL_DURATION_HOURS` | `24` | How long a poll stays open. |
+| `POLL_DURATION_HOURS` | `24` | How long a poll stays open unless its creator picks another length in the panel. |
 | `REMINDER_HOURS_BEFORE` | `48` | When the first reminder goes out. |
 | `DAY_OF_REMINDER_TIME` | `09:00` | When the day-of reminder goes out. |
 | `MIN_TURNOUT` | `4` | Below this many votes for the winning time, Navi asks the creator to confirm. |
@@ -106,7 +109,7 @@ If you change the poll or reminder timings, also update the matching wording in 
 
 ## Voice & copy
 
-Everything Navi says lives in [`src/copy.ts`](src/copy.ts), so anyone in the band can edit it. Each message type is a list of lines, and Navi picks one at random. Add more lines to a type to vary it. Placeholders like `{when}`, `{time}`, `{role}`, `{hours}`, `{channel}` and `{count}` are filled in automatically. The comment at the top of the file explains each one.
+Everything Navi says lives in [`src/copy.ts`](src/copy.ts), so anyone in the band can edit it. Each message type is a list of lines, and Navi picks one at random. Add more lines to a type to vary it. Placeholders like `{when}`, `{time}`, `{role}`, `{duration}`, `{channel}` and `{count}` are filled in automatically. The comment at the top of the file explains each one.
 
 Navi's lines lean on Zelda: *"Hey! Listen!"*, *"Watch out!"*, *"Well, excuse me, Princess!"*, *"You've met with a terrible fate, haven't you?"*
 

@@ -116,6 +116,14 @@ export function parseTimeRange(text: string): { start: number; length: number } 
   return best;
 }
 
+// "12 hours", "2 days", "1 week". Whole days are shown as days from 48 hours up.
+export function formatDuration(hours: number): string {
+  const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+  if (hours % 168 === 0) return plural(hours / 168, "week");
+  if (hours >= 48 && hours % 24 === 0) return plural(hours / 24, "day");
+  return plural(hours, "hour");
+}
+
 // "2:00 – 5:00 PM"
 export function formatTimes(startsAt: Date, endsAt: Date, timeZone = config.timeZone): string {
   return new Intl.DateTimeFormat("en-US", {

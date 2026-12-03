@@ -75,6 +75,22 @@ async function postInPollChannel(
   }
 }
 
+// The poll message, or null if it or its channel is gone. Logs other failures.
+async function fetchPollMessage(
+  client: Client,
+  poll: typeof rehearsalPolls.$inferSelect,
+): Promise<Message | null> {
+  if (!poll.messageId) return null;
+  try {
+    const channel = await client.channels.fetch(poll.channelId);
+    if (!channel?.isTextBased()) return null;
+    return await channel.messages.fetch(poll.messageId);
+  } catch (err) {
+    if (!isUnknownResource(err)) console.warn(`Poll ${poll.id}: couldn't fetch the poll message:`, err);
+    return null;
+  }
+}
+
 // DM each user. Anyone whose DMs are closed gets one shared channel post that mentions them.
 // Never throws for a single user, so a retried job doesn't DM everyone twice.
 // Returns the IDs that couldn't be DMed.
@@ -415,6 +431,10 @@ export async function finalizePoll(client: Client, pollId: number, optionId: num
     );
   }
   await postInPollChannel(client, result.poll, lines.join("\n"));
+
+  // From now on, reacting with the winning emoji is an RSVP (see rsvpFromReaction). Say so on the poll.
+  const message = await fetchPollMessage(client, result.poll);
+  if (message) await markPollMessage(message, say("pollLateRsvpNote", { emoji: result.option.emoji }));
   return when;
 }
 
@@ -465,4 +485,80 @@ export async function upcomingRehearsals(): Promise<Rehearsal[]> {
     .from(rehearsals)
     .where(and(eq(rehearsals.status, "scheduled"), gt(rehearsals.startsAt, new Date())))
     .orderBy(asc(rehearsals.startsAt));
+}
+
+// --- RSVPs ----------------------------------------------------------------------
+
+// Put someone on a rehearsal's reminder list. Returns false if they were already on it.
+export async function addRsvp(rehearsalId: number, userId: string): Promise<boolean> {
+  const added = await db
+    .insert(rehearsalAttendees)
+    .values({ rehearsalId, userId, source: "rsvp" })
+    .onConflictDoNothing()
+    .returning();
+  return added.length > 0;
+}
+
+// Tell the channel someone new is coming: the channel the poll ran in, or fallbackChannelId.
+// The RSVP is already saved by now, so this logs failures instead of throwing. The mention
+// shows the person's name without pinging anyone.
+export async function announceRsvp(
+  client: Client,
+  rehearsal: Rehearsal,
+  userId: string,
+  fallbackChannelId: string | null,
+) {
+  try {
+    const channelId = (await rehearsalChannelId(rehearsal)) ?? fallbackChannelId;
+    const channel = channelId ? await sendableChannel(client, channelId) : null;
+    if (!channel) {
+      console.warn(`Rehearsal ${rehearsal.id}: can't post the RSVP in channel ${channelId}.`);
+      return;
+    }
+    const count = await db.$count(rehearsalAttendees, eq(rehearsalAttendees.rehearsalId, rehearsal.id));
+    await channel.send({
+      content: say("rsvpAnnounced", {
+        user: mention(userId),
+        when: formatWindow(rehearsal.startsAt, rehearsal.endsAt),
+        count,
+      }),
+      allowedMentions: { parse: [] },
+    });
+  } catch (err) {
+    console.error(`Rehearsal ${rehearsal.id}: couldn't announce the RSVP:`, err);
+  }
+}
+
+// Called for every reaction added. On a poll that's already been decided, reacting with the
+// winning time's emoji works like /navi rsvp for that rehearsal. Other late reactions are ignored.
+export async function rsvpFromReaction(
+  reaction: MessageReaction | PartialMessageReaction,
+  user: User | PartialUser,
+) {
+  if (user.id === reaction.client.user.id) return;
+  try {
+    const winners = await db
+      .select({ rehearsal: rehearsals, emoji: pollOptions.emoji })
+      .from(rehearsalPolls)
+      .innerJoin(pollOptions, eq(pollOptions.pollId, rehearsalPolls.id))
+      .innerJoin(rehearsals, eq(rehearsals.pollOptionId, pollOptions.id))
+      .where(
+        and(
+          eq(rehearsalPolls.messageId, reaction.message.id),
+          eq(rehearsalPolls.status, "closed"),
+          eq(rehearsals.status, "scheduled"),
+          gt(rehearsals.startsAt, new Date()),
+        ),
+      );
+    const winner = winners.find((w) => sameEmoji(reaction.emoji.name, w.emoji));
+    if (!winner) return;
+
+    const full = user.partial ? await user.fetch() : user;
+    if (full.bot) return;
+    if (await addRsvp(winner.rehearsal.id, full.id)) {
+      await announceRsvp(reaction.client, winner.rehearsal, full.id, reaction.message.channelId);
+    }
+  } catch (err) {
+    console.error(`Couldn't RSVP user ${user.id} from a reaction on message ${reaction.message.id}:`, err);
+  }
 }

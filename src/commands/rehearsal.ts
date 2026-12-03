@@ -23,6 +23,7 @@ import {
   addDays,
   dayLabel,
   formatClockRange,
+  formatDuration,
   formatMinutes,
   formatWindow,
   parseMinutes,
@@ -43,6 +44,11 @@ const TIME_INPUT_ID = "time";
 const MIN_LENGTH_MINUTES = 60;
 const MAX_LENGTH_MINUTES = 8 * 60;
 const DRAFT_TTL_MS = 30 * 60_000;
+// How long the poll can stay open, in hours. POLL_DURATION_HOURS is the default and always offered.
+const DURATION_CHOICES = [6, 12, 24, 48, 72, 120, 168];
+
+const durationChoices = () =>
+  [...new Set([...DURATION_CHOICES, config.rehearsal.pollDurationHours])].sort((a, b) => a - b);
 
 interface DayWindow {
   start: number; // minutes after local midnight
@@ -56,6 +62,7 @@ interface Draft {
   createdBy: string;
   days: Map<string, DayWindow>; // "2026-10-10" -> window
   editing: string | null;
+  pollHours: number; // how long voting stays open
   warning: string | null;
   touchedAt: number;
 }
@@ -135,7 +142,7 @@ function render(draftId: string, draft: Draft) {
   const content = [
     "**🧚 New rehearsal poll**",
     `Pick up to ${POLL_EMOJIS.length} days. Pick a day under *Edit time for…* to change its time.`,
-    `The poll pings <@&${config.memberRoleId}> in <#${draft.channelId}> and closes in ${config.rehearsal.pollDurationHours} hours.`,
+    `The poll pings <@&${config.memberRoleId}> in <#${draft.channelId}> and closes in ${formatDuration(draft.pollHours)}. Change that under *Voting lasts…*.`,
     "",
     hasDays ? lines.join("\n") : "*No days picked yet.*",
     draft.warning ? `\n${draft.warning}` : "",
@@ -175,6 +182,20 @@ function render(draftId: string, draft: Draft) {
     rows.push(new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(editSelect));
     rows.push(new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(timeSelect(id, draft)));
   }
+
+  // Discord allows 5 rows: days, edit, time, duration, buttons.
+  const durationSelect = new StringSelectMenuBuilder()
+    .setCustomId(id("duration"))
+    .setPlaceholder("Voting lasts…")
+    .addOptions(
+      durationChoices().map((hours) =>
+        new StringSelectMenuOptionBuilder()
+          .setValue(String(hours))
+          .setLabel(`Voting lasts ${formatDuration(hours)}`)
+          .setDefault(hours === draft.pollHours),
+      ),
+    );
+  rows.push(new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(durationSelect));
 
   const buttons = [
     new ButtonBuilder()
@@ -267,6 +288,7 @@ export async function handleRehearsal(interaction: ChatInputCommandInteraction) 
     createdBy: interaction.user.id,
     days: new Map(defaultDays.map((date) => [date, defaultWindow()])),
     editing: defaultDays[0] ?? null,
+    pollHours: config.rehearsal.pollDurationHours,
     warning: null,
     touchedAt: Date.now(),
   };
@@ -311,6 +333,12 @@ export async function handleRehearsalComponent(interaction: MessageComponentInte
       draft.days.set(draft.editing, { start, length });
       break;
     }
+    case "duration": {
+      if (!interaction.isStringSelectMenu()) return;
+      const hours = Number(interaction.values[0]);
+      if (durationChoices().includes(hours)) draft.pollHours = hours;
+      break;
+    }
     case "all":
       if (editing) for (const date of draft.days.keys()) draft.days.set(date, { ...editing });
       break;
@@ -351,7 +379,8 @@ export async function handleRehearsalModal(interaction: ModalSubmitInteraction) 
 }
 
 async function submit(interaction: MessageComponentInteraction, draftId: string, draft: Draft) {
-  const hours = config.rehearsal.pollDurationHours;
+  const hours = draft.pollHours;
+  const duration = formatDuration(hours);
   const windows = sortedDays(draft).map((date) => windowInstants(date, draft.days.get(date)!));
   if (windows.length === 0) return;
 
@@ -359,9 +388,9 @@ async function submit(interaction: MessageComponentInteraction, draftId: string,
   const estimatedClose = new Date(Date.now() + hours * 3_600_000);
   const tooSoon = windows.filter((w) => w.startsAt <= estimatedClose);
   if (tooSoon.length > 0) {
-    draft.warning = `**Watch out!** These start before the poll closes in ${hours} hours: ${tooSoon
+    draft.warning = `**Watch out!** These start before the poll closes in ${duration}: ${tooSoon
       .map((w) => formatWindow(w.startsAt, w.endsAt))
-      .join(", ")}. Pick later days or move the times.`;
+      .join(", ")}. Pick later days, move the times or shorten the voting.`;
     await interaction.update(render(draftId, draft));
     return;
   }
@@ -379,7 +408,7 @@ async function submit(interaction: MessageComponentInteraction, draftId: string,
   // The creator's mention shows their name but doesn't ping: allowedMentions only lets the role through.
   const single = windows.length === 1;
   const emojis = windows.map((_, i) => pollEmoji(i, windows.length));
-  const vars = { role: `<@&${config.memberRoleId}>`, hours };
+  const vars = { role: `<@&${config.memberRoleId}>`, duration };
   const content = [
     say(single ? "pollPostedSingle" : "pollPosted", vars),
     "",
@@ -427,7 +456,7 @@ async function submit(interaction: MessageComponentInteraction, draftId: string,
 
   drafts.delete(draftId);
   await interaction.editReply({
-    content: say("pollSent", { channel: `<#${draft.channelId}>`, hours }),
+    content: say("pollSent", { channel: `<#${draft.channelId}>`, duration }),
     components: [],
   });
 }

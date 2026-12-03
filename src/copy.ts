@@ -1,15 +1,16 @@
 // Everything Navi says lives here. Add lines freely. Navi picks one at random for each message.
 // Placeholders: {when} = date + time ("Sat, Oct 10, 2:00 – 5:00 PM"), {time} = time only,
-// {role} = member role mention, {hours} = hours left, {channel} = channel mention,
-// {count} = number of people, {people} = list of names, {user} = one person's name.
+// {role} = member role mention, {duration} = how long the poll stays open ("24 hours", "3 days"),
+// {channel} = channel mention, {count} = number of people, {people} = list of names,
+// {user} = one person's name, {emoji} = a poll option's reaction emoji.
 
 export const copy = {
   pollPosted: [
-    "**Hey** {role}! When can you make rehearsal? Vote for every time that works. Poll closes in {hours} hours.",
+    "**Hey** {role}! When can you make rehearsal? Vote for every time that works. Poll closes in {duration}.",
   ],
   // Used instead of pollPosted when the poll has only one day.
   pollPostedSingle: [
-    "**Hey** {role}! Can you make it to rehearsal at this time? Poll closes in {hours} hours.",
+    "**Hey** {role}! Can you make it to rehearsal at this time? Poll closes in {duration}.",
   ],
   // The ❌ line under the poll's times. Votes on it aren't counted toward any time.
   pollCantMake: [
@@ -36,11 +37,16 @@ export const copy = {
   pollAttendees: [
     "**Attending ({count}):** {people}",
   ],
+  // Added to the bottom of the poll message once a time is locked in. Reacting with {emoji}
+  // after that counts as an RSVP. Keep it to one line.
+  pollLateRsvpNote: [
+    "✅ *Missed the vote? React with {emoji} to say you're coming and get reminders.*",
+  ],
   pollNoVotes: [
     "Nobody voted. Try another set of dates?",
   ],
   pollSent: [
-    "**Hey! Listen!** The poll is up in {channel}. I'll post the result in {hours} hours.",
+    "**Hey! Listen!** The poll is up in {channel}. I'll post the result in {duration}.",
   ],
   // DMs to the poll creator when Navi needs a decision.
   decisionTie: [

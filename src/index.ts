@@ -8,7 +8,7 @@ import {
 import { config } from "./config.js";
 import { pool, runMigrations } from "./db/client.js";
 import { syncGuides } from "./guide.js";
-import { syncOpenPolls, syncStarterReaction } from "./rehearsals.js";
+import { rsvpFromReaction, syncOpenPolls, syncStarterReaction } from "./rehearsals.js";
 import { startScheduler } from "./scheduler.js";
 
 const client = new Client({
@@ -20,6 +20,8 @@ const client = new Client({
 });
 
 client.on(Events.MessageReactionAdd, syncStarterReaction);
+// Reacting with the winning time after a poll is decided counts as an RSVP.
+client.on(Events.MessageReactionAdd, rsvpFromReaction);
 client.on(Events.MessageReactionRemove, syncStarterReaction);
 
 client.once(Events.ClientReady, async (c) => {
