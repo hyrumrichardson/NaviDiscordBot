@@ -9,6 +9,8 @@ RUN npm run build
 FROM node:22-alpine
 # Opt in to Watchtower auto-updates, even when the container isn't started from docker-compose.yml.
 LABEL com.centurylinklabs.watchtower.enable="true"
+# Icon for Unraid's Docker tab (source: assets/navi-icon.svg).
+LABEL net.unraid.docker.icon="https://raw.githubusercontent.com/hyrumrichardson/NaviDiscordBot/main/assets/navi-icon.png"
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package.json package-lock.json ./

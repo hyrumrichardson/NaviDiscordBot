@@ -17,6 +17,8 @@ services:
     labels:
       # Watchtower pulls new :latest images and restarts Navi with them.
       com.centurylinklabs.watchtower.enable: "true"
+      # Icon shown for the container in Unraid's Docker tab (source: assets/navi-icon.svg).
+      net.unraid.docker.icon: https://raw.githubusercontent.com/hyrumrichardson/NaviDiscordBot/main/assets/navi-icon.png
 
   postgres:
     image: postgres:16-alpine
@@ -38,3 +40,4 @@ services:
     labels:
       # Keep Watchtower away from the database: update it by hand when you choose to.
       com.centurylinklabs.watchtower.enable: "false"
+      net.unraid.docker.icon: https://raw.githubusercontent.com/hyrumrichardson/NaviDiscordBot/main/assets/navi-icon.png
